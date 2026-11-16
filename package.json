@@ -1,6 +1,6 @@
 {
   "name": "nana800-mcp-server",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "mcpName": "io.nana800/mcp-server",
   "description": "MCP Server for nana800.io Public API - enables AI IDEs to interact with your no-code projects",
   "type": "module",

@@ -3,7 +3,7 @@
   "name": "io.nana800/mcp-server",
   "title": "nana800",
   "description": "Build and manage nana800.io no-code workflows, analytics charts, dashboards and exports",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "websiteUrl": "https://nana800.io/en/",
   "repository": {
     "url": "https://github.com/interhub/nana800-mcp-server",
@@ -23,7 +23,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "nana800-mcp-server",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

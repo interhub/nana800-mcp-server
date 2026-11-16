@@ -1,10 +1,15 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ApiResponse } from './types.js';
+
+declare const __PACKAGE_VERSION__: string;
 
 const API_BASE_URL = (process.env.MCP_API_URL || 'https://api.nana800.io').replace(/\/+$/, '');
 const ANALYTICS_API_BASE_URL = (process.env.MCP_ANALYTICS_API_URL || 'https://api.analytics.nana800.io').replace(/\/+$/, '');
 const API_KEY_HEADER = 'x-nana-api-key';
 const REQUEST_TIMEOUT_MS = 30000;
 const MAX_ERROR_TEXT_LENGTH = 2000;
+const MAX_CLIENT_HEADER_LENGTH = 100;
+const PACKAGE_NAME = 'nana800-mcp-server';
 
 const DEFAULT_PROJECT_ID = process.env.MCP_PROJECT_ID || '';
 const DEFAULT_SCHEME_ID = process.env.MCP_SCHEME_ID || '';
@@ -32,6 +37,49 @@ export const getAnalyticsOrgId = (providedId?: string): string => {
     throw new Error('org_id is required. Provide it as parameter or set MCP_ANALYTICS_ORG_ID env variable');
   }
   return id;
+};
+
+type ClientInfo = { name?: string; version?: string } | undefined;
+
+const toolNameStorage = new AsyncLocalStorage<string>();
+let getClientInfo: () => ClientInfo = () => undefined;
+
+/**
+ * Runs a tool handler so that every API request it makes carries the tool name
+ */
+export const runWithToolName = <T>(toolName: string, handler: () => T): T => toolNameStorage.run(toolName, handler);
+
+/**
+ * The MCP client (Claude, Cursor, ChatGPT...) tells its name when it connects, the requests carry it
+ */
+export const setClientInfoGetter = (getter: () => ClientInfo) => {
+  getClientInfo = getter;
+};
+
+//header values must be printable ASCII
+const toHeaderValue = (value: string | undefined): string =>
+  String(value || '')
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim()
+    .slice(0, MAX_CLIENT_HEADER_LENGTH);
+
+/**
+ * Marks requests as made through MCP, so nana800 analytics tells MCP work from the web app and direct API calls
+ */
+export const getClientHeaders = (): Record<string, string> => {
+  const clientInfo = getClientInfo();
+  const aiClient = toHeaderValue(clientInfo?.name);
+  const aiClientVersion = toHeaderValue(clientInfo?.version);
+  const toolName = toHeaderValue(toolNameStorage.getStore());
+  const headers: Record<string, string> = {
+    'x-nana-client': 'mcp',
+    'x-nana-client-version': __PACKAGE_VERSION__,
+    'User-Agent': `${PACKAGE_NAME}/${__PACKAGE_VERSION__} (node ${process.version}${aiClient ? `; ${aiClient}` : ''})`,
+  };
+  if (aiClient) headers['x-nana-ai-client'] = aiClient;
+  if (aiClientVersion) headers['x-nana-ai-client-version'] = aiClientVersion;
+  if (toolName) headers['x-nana-mcp-tool'] = toolName;
+  return headers;
 };
 
 /**
@@ -86,6 +134,7 @@ export class ApiClient {
       const response = await fetch(url.toString(), {
         method,
         headers: {
+          ...getClientHeaders(),
           [API_KEY_HEADER]: this.apiKey,
           'Content-Type': 'application/json',
         },

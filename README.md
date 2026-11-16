@@ -124,6 +124,10 @@ MCP_API_KEY=your_api_key npx -y nana800-mcp-server
 
 An ID passed in a tool call always wins over the default. Every API request has a 30 second timeout.
 
+### 🏷️ What the server tells nana800 about requests
+
+Every request carries `x-nana-client: mcp`, `x-nana-client-version` (the package version), the name and version of the AI client from the MCP connection (`x-nana-ai-client`, `x-nana-ai-client-version`, for example `claude-ai`, `cursor-vscode`), the tool that made the request (`x-nana-mcp-tool`) and the User-Agent `nana800-mcp-server/<version>`. nana800 uses them only to count how people work with the platform through MCP, the web app and the API. No prompts or tool results are sent.
+
 ## 🧰 Tools
 
 ### Projects
@@ -317,6 +321,7 @@ curl --compressed -o export.csv "<download_url>"
 - 🔑 Ключ API: [cloud.nana800.io/settings](https://cloud.nana800.io/settings), его нужно передать в переменной `MCP_API_KEY`
 - 🚀 Запуск: `npx -y nana800-mcp-server`, готовые настройки для клиентов выше в разделе Quick start
 - 🖥️ Сервер работает на вашем компьютере и ходит в API nana800 от имени владельца ключа
+- 🏷️ Каждый запрос помечен как сделанный через MCP: версия пакета, имя ИИ-клиента (Claude, Cursor и другие) и имя инструмента. По этим меткам nana800 считает, сколько работают через MCP, кабинет и API. Тексты запросов к ИИ и ответы инструментов не передаются
 - 📈 Графики и дашборды: попросите, например, «построй воронку от просмотра до покупки за 30 дней» или «собери дашборд сайта из трёх графиков и включи публичную ссылку». Ассистент сам найдёт события, проверит цифры предпросмотром, сохранит графики, разложит их на дашборде и пришлёт ссылки на кабинет и публичную страницу
 - ⚠️ Инструменты удаления (`project_delete`, `scheme_delete`, `node_delete` и другие) необратимы
 - 📚 Документация: [nana800.gitbook.io/doc](https://nana800.gitbook.io/doc)

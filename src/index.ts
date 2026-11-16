@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { runWithToolName, setClientInfoGetter } from './api-client.js';
 import { registerProjectTools } from './tools/project.tools.js';
 import { registerSchemeTools } from './tools/scheme.tools.js';
 import { registerNodeTools } from './tools/node.tools.js';
@@ -15,6 +16,19 @@ declare const __PACKAGE_VERSION__: string;
 const SERVER_NAME = 'nana800-mcp-server';
 const SERVER_VERSION = __PACKAGE_VERSION__;
 
+/**
+ * Every tool handler runs with its tool name, so its API requests tell which tool made them
+ */
+const tagRequestsWithToolNames = (server: McpServer) => {
+  const registerTool = server.tool.bind(server) as (...args: unknown[]) => unknown;
+  server.tool = ((...args: unknown[]) => {
+    const toolName = String(args[0]);
+    const handler = args[args.length - 1] as (...handlerArgs: unknown[]) => unknown;
+    const taggedArgs = [...args.slice(0, -1), (...handlerArgs: unknown[]) => runWithToolName(toolName, () => handler(...handlerArgs))];
+    return registerTool(...taggedArgs);
+  }) as McpServer['tool'];
+};
+
 const main = async () => {
   const apiKey = process.env.MCP_API_KEY;
   if (!apiKey) {
@@ -26,6 +40,8 @@ const main = async () => {
     name: SERVER_NAME,
     version: SERVER_VERSION,
   });
+  setClientInfoGetter(() => server.server.getClientVersion());
+  tagRequestsWithToolNames(server);
   registerProjectTools(server);
   registerSchemeTools(server);
   registerNodeTools(server);

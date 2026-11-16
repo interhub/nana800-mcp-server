@@ -21,7 +21,7 @@ overview:
   purpose: "stdio MCP server with 59 tools, thin wrappers over nana800 REST API and analytics API"
   tech: ["TypeScript (strict, ESM)", "@modelcontextprotocol/sdk", "zod 4", "esbuild bundle", "node >= 18"]
   architecture: "agent → stdio → server.tool handler → fetch with x-nana-api-key → api.nana800.io or api.analytics.nana800.io → JSON text result"
-  version: "1.3.0 (package.json, manifest.json, server.json twice)"
+  version: "1.4.0 (package.json, manifest.json, server.json twice)"
 
 projects:
   nana800-mcp-server:
@@ -42,7 +42,7 @@ directories:
 
 files:
   - {path: "src/index.ts", purpose: "reads MCP_API_KEY (exit 1 if missing), McpServer, registers 7 tool groups, StdioServerTransport"}
-  - {path: "src/api-client.ts", purpose: "getApiClient / getAnalyticsApiClient: fetch, 30 s timeout, never throws → {success, data|error}, errors cut to 2000 chars; apiPath tagged template encodes ids; env id fallbacks"}
+  - {path: "src/api-client.ts", purpose: "client headers on every request: x-nana-client mcp, x-nana-client-version, x-nana-ai-client(+version) from the MCP initialize clientInfo (setClientInfoGetter), x-nana-mcp-tool from AsyncLocalStorage (runWithToolName, index.ts wraps every server.tool handler), User-Agent nana800-mcp-server/<version>; the backend turns them into api_session and server_action analytics events; getApiClient / getAnalyticsApiClient: fetch, 30 s timeout, never throws → {success, data|error}, errors cut to 2000 chars; apiPath tagged template encodes ids; env id fallbacks"}
   - {path: "src/analytics-chart-builder.ts", purpose: "chart definition zod shape (series, common_conditions, user_conditions, metric, period, funnel/retention settings), display settings, validateChartDefinition, buildChartRequestBody (series written to search_events_input.event_types_filter AND group_rules.event_types_group_items, param_prop_id/breakdown_property_id from property records), savedChartToDefinition, summarizeChartRender, web app links (MCP_CABINET_URL)"}
   - {path: "src/tools/tool-result.ts", purpose: "toolResult (compact JSON text), toolError, unwrap (throws on a failed API response)"}
   - {path: "src/types.ts", purpose: "Project, Scheme, Node, NodeProcess, SchemeProcess, PaymentAccount, Transaction, export types"}
@@ -159,6 +159,7 @@ gotchas:
   - "delete tools are irreversible and run without confirmation"
   - "origin remote URL contains a token: never paste `git remote -v`"
   - "dist/ is the only folder in the npm package and is git-ignored"
+  - "client headers must stay printable ASCII (fetch rejects others): toHeaderValue cleans the AI client name"
   - "chart series must be in BOTH search_events_input.event_types_filter and group_rules.event_types_group_items, else the web chart builder shows no series"
   - "deleting a chart on the backend does not remove it from dashboards: analytics_chart_delete removes it first"
   - "add_chart_to_dashboard does not shift order_index of other charts: the tools renumber them with set_chart_position_data"
