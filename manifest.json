@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "nana800-mcp-server",
   "display_name": "nana800",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Build and manage nana800.io no-code workflows and analytics: projects, blocks, run history, charts, dashboards and exports",
   "long_description": "MCP server for [nana800.io](https://nana800.io/en/), a no-code platform for backend logic and workflow automation. Workflows (schemes) are built from trigger and action blocks (nodes): webhooks, timers, HTTP requests, Telegram, Google Sheets, GPT and other integrations.\n\nWith it the assistant creates projects and schemes, adds, configures and connects blocks, exports and imports schemes as JSON, reads the OpenAPI document of scheme webhooks, reads the run history of schemes and blocks, reads the payment account and its transactions, builds analytics charts (lines, bars, funnels, retention, splits by a property) and dashboards from a request in words, turns on public dashboard links, and exports analytics events and users to CSV or JSON Lines files.\n\nNeeds a nana800.io API key from https://cloud.nana800.io/settings. Delete and remove tools can not be undone.",
   "author": {

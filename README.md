@@ -207,7 +207,7 @@ Every request carries `x-nana-client: mcp`, `x-nana-client-version` (the package
 | Tool | What it does |
 |------|--------------|
 | `analytics_chart_preview` | Calculate a chart without saving it and return its numbers: totals per series, values per period, funnel steps, retention. Also takes `chart_id` of a saved chart |
-| `analytics_chart_create` | Save a chart (`LINES_CHART`, `BARS`, `FUNNEL`, `RETENTION`) and return `chart_url`; `add_to_dashboard` puts it onto a dashboard in the same call |
+| `analytics_chart_create` | Save a chart (`LINES_CHART`, `BARS`, `FUNNEL`, `RETENTION`, `NUMBER`) and return `chart_url`; `add_to_dashboard` puts it onto a dashboard in the same call |
 | `analytics_chart_get` | Get a saved chart as an editable definition and its link |
 | `analytics_chart_update` | Change a saved chart: name, series, period, metric, chart type, display settings |
 | `analytics_chart_delete` | Delete a chart and remove it from every dashboard (irreversible) |
@@ -217,8 +217,8 @@ A chart is described the same way in `analytics_chart_preview`, `analytics_chart
 | Field | Meaning |
 |-------|---------|
 | `app_project_id` | Analytics project whose events are counted |
-| `chart_variant` | `LINES_CHART` trend, `BARS` bars per period or one total bar per series, `FUNNEL` ordered steps, `RETENTION` start event + return event |
-| `series` | `event_type_id`, `title` (label or funnel step name), `conditions` on event properties, `breakdown_property_key` to split by property values (lines and bars) |
+| `chart_variant` | `LINES_CHART` trend, `BARS` bars per period or one total bar per series, `FUNNEL` ordered steps, `RETENTION` start event + return event, `NUMBER` big numbers of the whole period (one per series and formula) |
+| `series` | `event_type_id`, `title` (label or funnel step name), `conditions` on event properties, `breakdown_property_key` to split by property values and `value_property_key` to sum a numeric property such as an amount (lines, bars and numbers) |
 | `common_conditions` | Conditions added to every series, for example to drop test traffic |
 | `user_conditions` | Conditions on user properties for the whole chart |
 | `metric` | `UNIQ_USERS` (default) or `TOTAL_EVENTS` |
@@ -226,7 +226,7 @@ A chart is described the same way in `analytics_chart_preview`, `analytics_chart
 | `funnel_conversion_window_seconds` | Funnel: all steps within this time from the first step |
 | `retention_periods_count` | Retention: periods after the start period to track returns |
 | `timezone_offset_minutes` | Day boundaries, minutes east of UTC (Moscow 180) |
-| `display_settings` | `bars_mode` (`GROUPED`, `STACKED`, `TOTAL`), `value_mode`, renamed or colored series, up to 5 formulas like conversion = A / B |
+| `display_settings` | `bars_mode` (`GROUPED`, `STACKED`, `TOTAL`), `value_mode`, renamed or colored series, series `metric` (`VALUE_SUM`, `VALUE_AVG`, `VALUE_MIN`, `VALUE_MAX` for series with `value_property_key`), `value_format` (`NUMBER`, `MONEY` with `currency`, `PERCENT`), up to 5 formulas like conversion = A / B in percent or average check = A / B as is |
 
 The server writes the series where the web chart builder expects them, so every chart made through MCP opens and can be edited in the web app like a chart made by hand.
 

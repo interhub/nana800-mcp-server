@@ -227,6 +227,64 @@ test('the render summary of a funnel gives steps with conversion and a hint when
   assert.match(summary.hint, /No events matched/);
 });
 
+test('a number chart sums a value property, the saved chart keeps it and the summary gives the numbers', () => {
+  const definition: ChartDefinition = {
+    app_project_id: PROJECT,
+    chart_variant: 'NUMBER',
+    series: [
+      { event_type_id: 'charge', title: 'Потрачено', value_property_key: 'amount_rub' },
+      { event_type_id: 'card', title: 'Картинки' },
+    ],
+    metric: 'TOTAL_EVENTS',
+    compare_previous_period: true,
+  };
+  assert.deepEqual(validateChartDefinition(definition), []);
+  const { body, warnings } = buildChartRequestBody(definition, ORG, { charge: { amount_rub: 'p-amount' }, card: {} });
+  assert.deepEqual(warnings, []);
+  const filter = (body.search_events_input.event_types_filter as Record<string, unknown>[])[0];
+  assert.equal(filter.value_property_key, 'amount_rub');
+  assert.equal(filter.value_property_id, 'p-amount');
+  const groupItems = (body.group_periods_input.group_rules as { event_types_group_items: Record<string, unknown>[] }).event_types_group_items;
+  assert.equal(groupItems[0].value_property_key, 'amount_rub');
+  assert.equal(groupItems[1].value_property_key, undefined);
+  assert.equal(body.group_periods_input.is_compare_previous_period, true);
+
+  const saved = savedChartToDefinition({
+    _id: 'c1',
+    chart_variant: 'NUMBER',
+    group_periods_input: { group_rules: { event_types_group_items: groupItems } },
+  } as unknown as SavedChart);
+  assert.equal(saved.series[0].value_property_key, 'amount_rub');
+
+  const summary = summarizeChartRender(
+    {
+      time_scale: 'DAILY',
+      start_time: '',
+      end_time: '',
+      is_truncated: false,
+      processed_events_count: 166,
+      group_titles: ['Потрачено', 'Картинки'],
+      summary_event_groups: [
+        { group_name: 'Потрачено', tracked_events_count: 84, uniq_users_count: 10, value_sum: 3071, value_count: 83, value_min: 37, value_max: 37, value_skipped_count: 1 },
+        { group_name: 'Картинки', tracked_events_count: 83, uniq_users_count: 9 },
+      ],
+      periods: [],
+    } as ChartRenderResult,
+    'NUMBER',
+    'TOTAL_EVENTS'
+  );
+  const [money, pictures] = summary.series as Record<string, unknown>[];
+  assert.deepEqual(
+    [money.value_sum, money.value_average, money.value_min, money.value_max, money.events_with_value, money.events_without_value],
+    [3071, 37, 37, 37, 83, 1]
+  );
+  assert.equal(pictures.value_sum, undefined);
+
+  assert.deepEqual(validateChartDefinition({ ...definition, chart_variant: 'FUNNEL' }), [
+    'FUNNEL counts users, value_property_key works only for LINES_CHART, BARS and NUMBER',
+  ]);
+});
+
 test('web app links', () => {
   assert.equal(getChartUrl('c1', 'o1'), 'https://cloud.nana800.io/analytics/chart/c1?org=o1');
   assert.equal(getDashboardUrl('d1', 'o1'), 'https://cloud.nana800.io/analytics/dashboard/d1?org=o1');

@@ -20,9 +20,12 @@ export const getDashboardUrl = (dashboardId: string, orgId: string): string =>
 
 export const getPublicDashboardUrl = (shareToken: string): string => `${CABINET_URL}/share/dashboard/${encodeURIComponent(shareToken)}`;
 
-export const CHART_VARIANTS = ['LINES_CHART', 'BARS', 'FUNNEL', 'RETENTION'] as const;
+export const CHART_VARIANTS = ['LINES_CHART', 'BARS', 'FUNNEL', 'RETENTION', 'NUMBER'] as const;
 export const TIME_SCALES = ['HOURLY', 'DAILY', 'WEEKLY', 'MONTHLY'] as const;
 export const METRICS = ['UNIQ_USERS', 'TOTAL_EVENTS'] as const;
+//metrics of one series: counters, or numbers of its value_property_key
+export const SERIES_METRICS = ['UNIQ_USERS', 'TOTAL_EVENTS', 'VALUE_SUM', 'VALUE_AVG', 'VALUE_MIN', 'VALUE_MAX'] as const;
+const VALUE_FORMATS = ['NUMBER', 'MONEY', 'PERCENT'] as const;
 
 export type ChartVariant = (typeof CHART_VARIANTS)[number];
 export type TimeScale = (typeof TIME_SCALES)[number];
@@ -47,7 +50,14 @@ const seriesSchema = z.object({
     .max(200)
     .optional()
     .describe(
-      'LINES_CHART and BARS only: split this series by the values of an event property (key from analytics_event_properties_list), e.g. "traffic_channel", "utm_source", "device_type". Each value becomes its own series; rare values are joined into an "other" series'
+      'LINES_CHART, BARS and NUMBER only: split this series by the values of an event property (key from analytics_event_properties_list), e.g. "traffic_channel", "utm_source", "device_type", "currency". Each value becomes its own series; rare values are joined into an "other" series'
+    ),
+  value_property_key: z
+    .string()
+    .max(200)
+    .optional()
+    .describe(
+      'LINES_CHART, BARS and NUMBER only: numeric event property (amount, price, seconds) to count its sum, average, min and max. The series shows the sum unless display_settings.series_settings[].metric says VALUE_AVG, VALUE_MIN or VALUE_MAX. Numbers as strings ("37", "1 234,50") are read too; events without a number are skipped and counted. Different currencies are never summed: split the series by the currency property'
     ),
 });
 
@@ -81,7 +91,7 @@ export const chartDefinitionShape = {
   chart_variant: z
     .enum(CHART_VARIANTS)
     .describe(
-      'LINES_CHART: trend over time. BARS: bars per period, or one total bar per series with display bars_mode TOTAL (good for "which channel / page / device is the biggest"). FUNNEL: conversion through ordered steps (series = steps, 2 to 20). RETENTION: how many users come back (exactly 2 series: the start event, then the return event)'
+      'LINES_CHART: trend over time. BARS: bars per period, or one total bar per series with display bars_mode TOTAL (good for "which channel / page / device is the biggest"). FUNNEL: conversion through ordered steps (series = steps, 2 to 20). RETENTION: how many users come back (exactly 2 series: the start event, then the return event). NUMBER: big numbers of the whole period, one per series and formula (up to 8 are shown), e.g. money spent (value_property_key with the amount) and pictures made'
     ),
   series: z
     .array(seriesSchema)
@@ -105,7 +115,10 @@ export const chartDefinitionShape = {
     .optional()
     .describe('UNIQ_USERS (default): unique users per period. TOTAL_EVENTS: number of events per period. FUNNEL and RETENTION always count users'),
   period: periodSchema.optional(),
-  compare_previous_period: z.boolean().optional().describe('LINES_CHART and BARS: also count the same number of periods right before the range to compare with'),
+  compare_previous_period: z
+    .boolean()
+    .optional()
+    .describe('LINES_CHART, BARS and NUMBER: also count the same number of periods right before the range to compare with (NUMBER shows the change in percent)'),
   funnel_conversion_window_seconds: z
     .number()
     .int()
@@ -140,12 +153,23 @@ const seriesSettingsSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional()
     .describe('Color as #RRGGBB'),
-  metric: z.enum(METRICS).optional().describe('Metric of this series only'),
+  metric: z
+    .enum(SERIES_METRICS)
+    .optional()
+    .describe('Metric of this series only. VALUE_SUM, VALUE_AVG, VALUE_MIN and VALUE_MAX need the value_property_key of the series'),
+  value_format: z.enum(VALUE_FORMATS).optional().describe('NUMBER charts: how the value is written. MONEY needs currency'),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional()
+    .describe('ISO 4217 code of MONEY values, e.g. RUB, USD. A series split by a currency property takes the code from its value when not set'),
 });
 
 const formulaSchema = z.object({
   title: z.string().max(200).describe('Label of the calculated series, e.g. "Конверсия, %"'),
-  operator: z.enum(['DIVIDE', 'SUBTRACT', 'ADD']).describe('DIVIDE shows A / B in percent'),
+  operator: z
+    .enum(['DIVIDE', 'RATIO', 'SUBTRACT', 'ADD'])
+    .describe('DIVIDE shows A / B in percent (conversion), RATIO shows A / B as is (average check = sum / buyers), SUBTRACT A - B, ADD A + B. No value when B is 0'),
   series_a: z.string().max(200).describe('Series name A from the preview result'),
   series_b: z.string().max(200).describe('Series name B from the preview result'),
 });
@@ -201,7 +225,10 @@ export const validateChartDefinition = (definition: ChartDefinition): string[] =
     errors.push('FUNNEL needs at least 2 series (steps)');
   }
   if ((chart_variant === 'FUNNEL' || chart_variant === 'RETENTION') && series.some((item) => item.breakdown_property_key)) {
-    errors.push(`${chart_variant} can not split series by a property, breakdown_property_key works only for LINES_CHART and BARS`);
+    errors.push(`${chart_variant} can not split series by a property, breakdown_property_key works only for LINES_CHART, BARS and NUMBER`);
+  }
+  if ((chart_variant === 'FUNNEL' || chart_variant === 'RETENTION') && series.some((item) => item.value_property_key)) {
+    errors.push(`${chart_variant} counts users, value_property_key works only for LINES_CHART, BARS and NUMBER`);
   }
   if (chart_variant !== 'FUNNEL' && definition.funnel_conversion_window_seconds !== undefined) {
     errors.push('funnel_conversion_window_seconds works only for FUNNEL');
@@ -251,8 +278,10 @@ export const buildChartRequestBody = (definition: ChartDefinition, orgId: string
     const eventProperties = conditions.map((condition) => withPropertyId(condition, propertyIds));
     const breakdownKey = series.breakdown_property_key?.trim() || '';
     const breakdownPropertyId = breakdownKey ? propertyIds?.[breakdownKey] : undefined;
+    const valueKey = series.value_property_key?.trim() || '';
     if (propertyIds) {
-      const unknownKeys = [...new Set([...conditions.map((condition) => condition.param_name), ...(breakdownKey ? [breakdownKey] : [])])].filter(
+      const usedKeys = [...conditions.map((condition) => condition.param_name), ...(breakdownKey ? [breakdownKey] : []), ...(valueKey ? [valueKey] : [])];
+      const unknownKeys = [...new Set(usedKeys)].filter(
         (key) => !propertyIds[key]
       );
       if (unknownKeys.length) {
@@ -270,13 +299,20 @@ export const buildChartRequestBody = (definition: ChartDefinition, orgId: string
       filterItem.breakdown_property_key = breakdownKey;
       if (breakdownPropertyId) filterItem.breakdown_property_id = breakdownPropertyId;
     }
+    if (valueKey) {
+      filterItem.value_property_key = valueKey;
+      const valuePropertyId = propertyIds?.[valueKey];
+      if (valuePropertyId) filterItem.value_property_id = valuePropertyId;
+    }
     eventTypesFilter.push(filterItem);
-    groupItems.push({
+    const groupItem: Record<string, unknown> = {
       event_type_id: series.event_type_id,
       event_type_name: series.title,
       event_property_key: breakdownKey,
       event_properties: eventProperties,
-    });
+    };
+    if (valueKey) groupItem.value_property_key = valueKey;
+    groupItems.push(groupItem);
   });
 
   const searchEventsInput: Record<string, unknown> = { ...scope, event_types_filter: eventTypesFilter };
@@ -329,7 +365,13 @@ export const buildChartRequestBody = (definition: ChartDefinition, orgId: string
 };
 
 type SavedCondition = { param_name?: string; param_values?: string[]; condition?: Condition['condition'] };
-type SavedGroupItem = { event_type_id?: string; event_type_name?: string; event_property_key?: string; event_properties?: SavedCondition[] };
+type SavedGroupItem = {
+  event_type_id?: string;
+  event_type_name?: string;
+  event_property_key?: string;
+  value_property_key?: string;
+  event_properties?: SavedCondition[];
+};
 
 export type SavedChart = {
   _id: string;
@@ -393,6 +435,7 @@ export const savedChartToDefinition = (chart: SavedChart): ChartDefinition & { c
     const conditions = (item.event_properties || []).map(toCondition);
     if (conditions.length) result.conditions = conditions;
     if (item.event_property_key) result.breakdown_property_key = item.event_property_key;
+    if (item.value_property_key) result.value_property_key = item.value_property_key;
     return result;
   });
   const period: ChartPeriod = { time_scale: groupPeriods.time_scale || 'DAILY' };
@@ -429,6 +472,11 @@ type RenderGroup = {
   series_index?: number;
   breakdown_value?: string | null;
   is_other_values?: boolean;
+  value_sum?: number;
+  value_count?: number;
+  value_min?: number | null;
+  value_max?: number | null;
+  value_skipped_count?: number;
 };
 
 type RenderPeriod = { period_title: string; start_time: string; event_groups: RenderGroup[] };
@@ -475,6 +523,14 @@ const summarizeGroup = (group: RenderGroup) => {
   };
   if (group.breakdown_value !== undefined && group.breakdown_value !== null) result.breakdown_value = group.breakdown_value;
   if (group.is_other_values) result.is_other_values = true;
+  if (group.value_count !== undefined) {
+    result.value_sum = group.value_sum ?? 0;
+    result.value_average = group.value_count ? Math.round(((group.value_sum ?? 0) / group.value_count) * 100) / 100 : null;
+    result.value_min = group.value_min ?? null;
+    result.value_max = group.value_max ?? null;
+    result.events_with_value = group.value_count;
+    if (group.value_skipped_count) result.events_without_value = group.value_skipped_count;
+  }
   return result;
 };
 

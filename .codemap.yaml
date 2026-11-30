@@ -165,6 +165,7 @@ gotchas:
   - "add_chart_to_dashboard does not shift order_index of other charts: the tools renumber them with set_chart_position_data"
   - "is_fixed_time_period true needs both dates; live charts use false + slice_last_periods_count"
   - "FUNNEL and RETENTION ignore event_property_key; RETENTION uses the first 2 series only"
+  - "NUMBER shows big totals of the whole period, one per series and formula; value_property_key (lines, bars, numbers) adds value_sum/value_count/value_min/value_max/value_skipped_count to render groups, the summary gives value_sum and value_average"
 
 entry_points_for_tasks:
   - "add a tool → server.tool(...) in src/tools/<area>.tools.ts (new area: new file + registerXxxTools call in src/index.ts) + manifest.json + README + version bump"
